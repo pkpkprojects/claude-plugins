@@ -14,7 +14,16 @@
    - `project.has_storybook`
    - `project.storybook_config_path`
    - `project.components_path`
+   - `project.invariants_paths` (optional list of files every implementer and reviewer must Read;
+     pass them as paths in every Phase 5 dispatch prompt, never pasted)
    - `agents.*` (model and extra_instructions for each agent role)
+   - `live_verify` (optional; `LIVE_VERIFY`, see `references/11-live-verification.md`)
+   - `two_shot_review` (optional; defaults `mode: auto`, `codex_model: gpt-5.6-sol`, `codex_effort: medium`)
+   - `integration` (optional; defaults `auto: false`, `method: commit`, `push: false`,
+     `needs_human_domains: [billing, infra]`, `needs_human_paths: ["**/migrations/**", "**/billing/**",
+     "**/*payment*", "**/*stripe*", "**/auth/**", "**/security*", ".github/workflows/**", "**/Dockerfile*",
+     "**/docker-compose*", "**/terraform/**", "**/ansible/**", "**/*.nomad*"]`; see Step 7.2). A configured
+     list REPLACES the default; keep the high-risk entries when overriding.
 3. If the file does not exist, construct a default configuration object:
 
 ```yaml

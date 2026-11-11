@@ -14,7 +14,7 @@ LEGAL="$ROOT/dev-flow/agents/legal-reviewer.md"
 PLUGIN="$ROOT/dev-flow/.claude-plugin/plugin.json"
 MARKETPLACE="$ROOT/.claude-plugin/marketplace.json"
 
-test ! -e "$LEGACY_COMMAND"
+test ! -e "$LEGACY_COMMAND" || { echo "forbidden match: line 17"; exit 1; }
 # Progressive disclosure: core stays small, every referenced file exists, frontmatter valid.
 test "$(wc -l < "$SKILL_MAIN")" -lt 500
 grep -q '^name: dev-flow$' "$SKILL_MAIN"
@@ -42,7 +42,7 @@ grep -q '\*\*\[Criterion text\]\*\*: PASS | FAIL | BLOCKED' "$SKILL"
 grep -q 'Acceptance criteria (copied verbatim from ACC_N): {acceptance_criteria}' "$SKILL"
 grep -q 'LEGAL_REVIEW_APPLIES = LEGAL_CONFIG' "$SKILL"
 test "$(grep -c 'LEGAL_REVIEW_APPLIES' "$SKILL")" -ge 6
-! grep -q '^..Entry condition:.. .*LEGAL_CONFIG' "$SKILL"
+! grep -q '^..Entry condition:.. .*LEGAL_CONFIG' "$SKILL" || { echo "forbidden match: line 45"; exit 1; }
 grep -q 'Verdict: PASS | FAIL | BLOCKED' "$SKILL"
 grep -q 'Extract .*Verdict.*PASS, FAIL, or BLOCKED' "$SKILL"
 grep -q 'BLOCKED.*review remains' "$SKILL"
@@ -50,7 +50,7 @@ grep -q 'Only PASS completes it' "$SKILL"
 grep -q 'mark a gate completed only on PASS' "$SKILL"
 grep -q 'replacement acceptance gate is attached' "$SKILL"
 grep -q 'complete superseded ACC_N' "$SKILL"
-! grep -q 'commands/dev-flow.md' "$ROOT/dev-flow/README.md"
+! grep -q 'commands/dev-flow.md' "$ROOT/dev-flow/README.md" || { echo "forbidden match: line 53"; exit 1; }
 
 # Domain reviews: one shared gate, wired in consult, plan review, task graph, code review, re-review.
 BILLING="$ROOT/dev-flow/agents/billing-reviewer.md"
@@ -60,17 +60,78 @@ grep -q '^### Step 3.5b: Domain Plan Reviews (Conditional)$' "$SKILL"
 grep -q '^### Step 3.5d: Plan Review Round Exit$' "$SKILL"
 grep -q 'Allow at most three rounds' "$SKILL"
 grep -q '^### Step 5c.4: Domain Reviews (Conditional)$' "$SKILL"
-# Security PASS must route through domain reviews, not straight to legal/acceptance.
-grep -q 'If `PASS`: proceed to Step 5c.4 (Domain Reviews)' "$SKILL"
+# Parallel review round: all reviewers blocked only by REVIEW_BASE, acceptance (tests+gates) last, one exit.
+grep -q '^### Step 5c.0: Parallel Review Round$' "$SKILL"
+grep -q '^### Step 5c.8: Round Exit$' "$SKILL"
+grep -q 'Wait for EVERY reviewer of the round' "$SKILL"
 grep -q 'Wait for every domain review of the phase' "$SKILL"
-grep -q 'addBlockedBy=\[RE_SEC_N\])' "$SKILL"
-grep -q 'RE_LEG_N, addBlockedBy=\[all RE_DOM_N_\*' "$SKILL"
+grep -q 'addBlockedBy=\[REVIEW_BASE_N\])' "$SKILL"
+grep -q 'RE_SEC_N, addBlockedBy=\[RE_REVIEW_BASE_N\])' "$SKILL"
+grep -q 'RE_LEG_N, addBlockedBy=\[RE_REVIEW_BASE_N\])' "$SKILL"
+grep -q 'RE_ACC_N, addBlockedBy=\[RE_SEC_N, all RE_DOM_N_\*' "$SKILL"
+! grep -q 'If `PASS`: proceed to Step 5c.4' "$SKILL" || { echo "forbidden match: line 72"; exit 1; }
+grep -q 'MAX_ITERATIONS = 2' "$SKILL"
+grep -q '^### Step 5c.6: Legal Handoff Follow-up (Conditional)$' "$SKILL"
+grep -q '^### Step 5c.7: UX Visual Review (Conditional)$' "$SKILL"
+# Live verification: conditional predicate, local-only safety, verifier gets no implementer claims.
+grep -q '^### Step 5b.5: Live Verification (Conditional)$' "$SKILL"
+grep -q 'LIVE_VERIFY_WANTED' "$SKILL"
+grep -q 'LIVE_VERIFY_RUNS' "$SKILL"
+! grep -q 'LIVE_VERIFY_APPLIES' "$SKILL" || { echo "forbidden match: line 80"; exit 1; }
+# Deadlock/bypass guards from the 1.10 review.
+grep -q 'retired: BLOCKED, not PASS' "$SKILL"
+grep -q 'Step 5e.0: Count the iteration' "$SKILL"
+grep -q 'with NO `blockedBy`' "$SKILL"
+grep -q 'RE_LEG_HANDOFF_N' "$SKILL"
+grep -q 'LIVE_STATUS' "$SKILL"
+grep -q 'other than `PASS`: SKIPPED' "$SKILL"
+grep -q 'Never rebase or merge automatically' "$SKILL"
+grep -q 'even when that domain review is disabled' "$SKILL"
+grep -q 'sk_live_' "$SKILL"
+grep -q '127.0.0.0/8' "$SKILL"
+! grep -q '\*\.local\([^h]\|$\)' "$SKILL" || { echo "forbidden match: line 92"; exit 1; }
+grep -q 'Never inline it into the shell command' "$SKILL"
+grep -q 'Bug fix:' "$ROOT/dev-flow/agents/architect.md"
+grep -q 'Skill' <(sed -n 5p "$ACCEPTANCE")
+grep -q 'Do not read `phase-N-live.md`' "$ACCEPTANCE"
+grep -q 'visual not verified' "$ROOT/dev-flow/agent-references/ux-designer/visual-review-mode.md"
+for task_id in VER_N UXV_N RE_VER_N RE_UXV_N LEG_HANDOFF_N; do grep -q "$task_id" "$SKILL"; done
+# No stale sequential/limit wording.
+! grep -rq --exclude=validate-contract.sh 'Maximum 3 feedback\|maximum of 3 iterations\|NOT exceed 3 iterations' "$ROOT/dev-flow" || { echo "forbidden match: line 100"; exit 1; }
+! grep -q 'after security, legal and domain reviews pass' "$SKILL" || { echo "forbidden match: line 101"; exit 1; }
+! grep -q 'After security, legal and domain reviews pass' "$SKILL" || { echo "forbidden match: line 102"; exit 1; }
+! grep -q 'After the implementer completes, dispatch a \*\*security-reviewer' "$SKILL" || { echo "forbidden match: line 103"; exit 1; }
+grep -q 'PGOPTIONS' "$ROOT/dev-flow/templates/pipeline-config/default.yaml"
+grep -q 'retired: user accepted/skipped, not PASS' "$SKILL"
+grep -q 'Resume at Step 5e.0' "$SKILL"
+grep -q 'live verification is SERIALIZED' "$SKILL"
+grep -q "context.route('\*\*/\*'" "$SKILL"
+grep -q 'TWO_SHOT_APPLIES` was true and the two-shot review did not run' "$SKILL"
+grep -q 'Run this step AFTER Step 7.2a' "$SKILL"
+grep -q 'subagent_type: Plan' "$SKILL"
+grep -q 'orchestrator retirements listed in Step 5.0b' "$SKILL_MAIN"
+grep -q 'OR phase.is_bugfix' "$SKILL"
+grep -q 'LOCAL STACK ONLY' "$SKILL"
+grep -q 'Database access is READ ONLY' "$SKILL"
+grep -q 'claims, not evidence' "$ROOT/dev-flow/agent-references/acceptance-reviewer/live-verification.md"
+grep -q 'Live verify:' "$ROOT/dev-flow/agents/architect.md"
+grep -q 'targeted first, fail fast' "$ACCEPTANCE"
+grep -q 'computed-styles.json' "$ROOT/dev-flow/agent-references/ux-designer/visual-review-mode.md"
+# Two-shot plan review with Fable fallback; auto-integration with mechanical needs-human triggers.
+grep -q '^### Step 3.5e: Two-Shot Independent Plan Review (Conditional)$' "$SKILL"
+grep -q 'codex login status' "$SKILL"
+grep -q 'model: "fable"' "$SKILL"
+grep -q 'Do NOT give it `ARCHITECT_PLAN`' "$SKILL"
+grep -q 'Step 7.2a: Auto-integration check' "$SKILL"
+grep -q 'needs_human_domains' "$SKILL"
+grep -q 'needs_human_paths' "$SKILL"
+grep -q 'invariants_paths' "$SKILL"
 grep -q 'BILLING_REVIEWED' "$LEGAL"
 grep -q 'stack` ∩ `project.stack`' "$SKILL"
 test "$(grep -c 'domain_applies' "$SKILL")" -ge 5
 # One predicate everywhere: planned files OR actual diff, never the diff alone.
 grep -q 'always over that union' "$SKILL"
-! grep -q 'domain_applies(domain, files' "$SKILL"
+! grep -q 'domain_applies(domain, files' "$SKILL" || { echo "forbidden match: line 126"; exit 1; }
 grep -q 'providers_exclude' "$SKILL"
 grep -q 'Open legal handoffs and unresolved policy decisions' "$SKILL"
 for pair in billing:Billing mobile:Mobile infra:Infra; do
@@ -78,7 +139,7 @@ for pair in billing:Billing mobile:Mobile infra:Infra; do
     file="$ROOT/dev-flow/agents/$agent.md"
     grep -q "^name: $agent$" "$file"
     grep -q "^## $title Review: PASS | FAIL$" "$file"
-    ! grep -q "^## $title Review — " "$file"
+    ! grep -q "^## $title Review — " "$file" || { echo "forbidden match: line 134"; exit 1; }
     grep -q 'Mode 0: Consult' "$file"
     grep -q 'TaskGet' "$file"
     grep -q 'enforce_policies' "$file"
@@ -189,7 +250,7 @@ test "$(awk '/^## Smallest complete change$/{f=1;next} f&&/^## /{exit} f&&NF' "$
 REF10="$SKILL_DIR/references/10-agent-dispatch-and-flow.md"
 PROMPTS="$SKILL_DIR/prompts"
 grep -q '^## Context Contract (single source of truth)$' "$REF10" || { echo "contract table missing"; exit 1; }
-for row in architect ux-designer implementer 'security-reviewer (code)' 'security-reviewer (plan)' acceptance-reviewer legal-reviewer 'billing/mobile/infra reviewers' documentation-maintainer devops-monitor pm; do
+for row in architect ux-designer implementer 'security-reviewer (code)' 'security-reviewer (plan)' acceptance-reviewer live-verifier ux-visual-reviewer legal-reviewer 'billing/mobile/infra reviewers' documentation-maintainer devops-monitor pm; do
     grep -qF "| $row |" "$REF10" || { echo "contract row missing: $row"; exit 1; }
 done
 grep -q 'Context Contract' "$SKILL_MAIN" || { echo "SKILL.md lacks contract pointer"; exit 1; }

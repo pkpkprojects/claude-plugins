@@ -218,6 +218,7 @@ Steps 3.5a -> 3.5b -> 3.5c form one plan review round.
 4. Allow at most three rounds. If the third round still produces new requirements, stop and present
    the plan with the unresolved requirements to the user in Step 3.6 instead of looping.
 5. Log plan review results for the PM report.
+6. When `TWO_SHOT_APPLIES`, run Step 3.5e (`references/12-two-shot-review.md`) before Step 3.6.
 
 ### Step 3.6: Present Plan to User for Approval
 
@@ -235,6 +236,7 @@ Internal reviews passed:
 - Security review: PASS ✓ [If iterations occurred: "Addressed N security concerns during planning."]
 - Legal compliance: PASS ✓ [If applicable. If requirements were added: "N legal requirements integrated as acceptance criteria."]
 - Domain reviews: [billing/mobile/infra: requirements integrated per domain, if any applied]
+- Two-shot review: [engine codex|fable|skipped (reason); N blind-spot findings integrated]
 
 Decisions needed from you (if any):
 [Numbered "Decisions needed" rows from specialist consults and domain/legal plan reviews that the

@@ -10,7 +10,8 @@ shared task list. An agent becomes a teammate simply by being spawned with the `
 
 The implementation team consists of:
 - Up to 2 implementer agents (spawned per phase)
-- Review agents (security-reviewer, legal-reviewer, domain reviewers, acceptance-reviewer) — spawned as needed
+- Live verifier (`live-verifier`, conditional) and review agents (security-reviewer, legal-reviewer, domain
+  reviewers, ux-visual-reviewer, acceptance-reviewer) — spawned as needed
 
 All of them coordinate through the shared `TaskList`. Give every agent a stable, unique `name`
 (`implementer-1`, `security-reviewer`, ...) — that is the only handle the orchestrator and the
@@ -22,17 +23,41 @@ agents have on each other.
 built here is the ONLY thing enforcing review order — without it, agents claim work out of order and
 reviews are skipped.
 
-For each phase N in `APPROVED_PLAN`, create three tasks and chain them:
+For each phase N in `APPROVED_PLAN`, create the tasks below and wire them. Per phase the shape is:
+
+```
+IMPL_N -> [VER_N] -> { SEC_N | DOM_N_* | LEG_N | UXV_N }  (parallel review round) -> ACC_N (tests + gates)
+```
+
+Before creating tasks, compute `LIVE_VERIFY_WANTED`/`LIVE_VERIFY_RUNS` per phase and ask live-verification consent
+once (Steps 5b.5.1-5b.5.2 in `references/11-live-verification.md`).
+
+Let `REVIEW_BASE_N` = `VER_N` when `LIVE_VERIFY_RUNS(phase N)`,
+otherwise `IMPL_N`. Every review task of the phase is blocked by `REVIEW_BASE_N` only, so reviewers run
+in parallel. `ACC_N` is blocked by ALL review tasks of the phase: tests and gates run last, after the
+change is proven to work and reviewed.
 
 ```
 TaskCreate(
   subject="Phase N: Implement {phase title}",
   description="{phase description, files_to_touch, acceptance_criteria, UX guidance if any}
     Write implementation following TDD. Commit when done.
+    is_bugfix: {true|false}. When true, make separate RED and GREEN commits (bug-fix proof).
     Write summary to {SESSION_DIR}/reviews/phase-N-implementation.md (header: PHASE_BASE/PHASE_HEAD)",
   activeForm="Implementing Phase N"
 )
 → store as IMPL_N
+
+# Only when LIVE_VERIFY_RUNS(phase N):
+TaskCreate(
+  subject="Phase N: Live Verification",
+  description="Acceptance criteria (verify every item on the running local stack): {acceptance_criteria}.
+    is_bugfix: {true|false}. Do not read the implementation report.
+    Write {SESSION_DIR}/reviews/phase-N-live.md",
+  activeForm="Live verifying Phase N"
+)
+→ store as VER_N
+→ TaskUpdate(taskId=VER_N, addBlockedBy=[IMPL_N])
 
 TaskCreate(
   subject="Phase N: Security Review",
@@ -43,7 +68,7 @@ TaskCreate(
   activeForm="Security reviewing Phase N"
 )
 → store as SEC_N
-→ TaskUpdate(taskId=SEC_N, addBlockedBy=[IMPL_N])
+→ TaskUpdate(taskId=SEC_N, addBlockedBy=[REVIEW_BASE_N])
 
 TaskCreate(
   subject="Phase N: Acceptance Review",
@@ -58,7 +83,7 @@ TaskCreate(
   activeForm="Acceptance reviewing Phase N"
 )
 → store as ACC_N
-→ TaskUpdate(taskId=ACC_N, addBlockedBy=[PRE_ACC_N])   # SEC_N when no domain/legal review applies
+→ TaskUpdate(taskId=ACC_N, addBlockedBy=[PRE_ACC_N])   # every review task of the phase
 ```
 
 Then wire the cross-phase gate so no phase starts before the previous one is accepted:
@@ -70,20 +95,37 @@ TaskUpdate(taskId=IMPL_(N+1), addBlockedBy=[ACC_N])
 For phases with `UI work required: Yes` and `HAS_DESIGN_SYSTEM_OUTPUT`, also create `UX_N` and
 `TaskUpdate(taskId=IMPL_N, addBlockedBy=[UX_N])`.
 
-Review order per phase is **security -> domain reviews -> legal -> acceptance**. Domain reviews
-run before legal so their "Handoff to legal-reviewer" lines reach the legal reviewer, and so legal
-knows whether billing-owned checks were already covered.
+Review order per phase: **[live verification] -> parallel review round (security, domain reviews,
+legal, UX visual) -> acceptance (tests + gates)**.
 
 Domain review tasks (`DOM_N_{domain}`, e.g. `DOM_N_billing`) are created for every domain where
-`domain_applies(domain, phase N)` is true (at this point: its `files_to_touch`). Each is blocked by `SEC_N`. Domain
-reviews of one phase run in parallel with each other.
+`domain_applies(domain, phase N)` is true (at this point: its `files_to_touch`). Each is blocked by
+`REVIEW_BASE_N`.
 
-Legal review tasks (`LEG_N`) are created only when `LEGAL_REVIEW_APPLIES` is true. They are blocked
-by every `DOM_N_*` of the phase (or by `SEC_N` when there is none) and block `ACC_N`. Without `LEG_N`,
-`ACC_N` is blocked by every `DOM_N_*`, or directly by `SEC_N` when there is none.
+Legal review tasks (`LEG_N`) are created only when `LEGAL_REVIEW_APPLIES` is true, blocked by
+`REVIEW_BASE_N`. `BILLING_REVIEWED` for the legal prompt is known up front: it is
+`domain_applies(billing, phase N)`. Domain "Handoff to legal-reviewer" lines appear only after the
+round, so they are handled by `LEG_HANDOFF_N` (Step 5c.6), created on demand; in a re-review round
+the task is `RE_LEG_HANDOFF_N`.
 
-Let `PRE_ACC_N` name the task(s) `ACC_N` waits on: `LEG_N` if it exists, else all `DOM_N_*`, else
-`SEC_N`.
+UX visual review tasks (`UXV_N`) are created when `project.has_design_system` is true and the phase
+has `UI work required: Yes`, blocked by `REVIEW_BASE_N`. Once the diff exists, recompute: if
+`git diff --name-only DIFF_RANGE` matches `live_verify.ui_globs` and no `UXV_N` exists, create it
+before the round is dispatched (blocked by `REVIEW_BASE_N`, added to the current acceptance task's
+`blockedBy`), exactly like late domain tasks in Step 5c.4.1.
+
+Let `PRE_ACC_N` name the task(s) `ACC_N` waits on: `SEC_N`, every `DOM_N_*`, `LEG_N`, `UXV_N` and
+`LEG_HANDOFF_N`, whichever exist.
+
+**Orchestrator retirements** (the only exceptions to "only PASS completes a gate"; each one is noted on
+the task and recorded in `PIPELINE_STATE`. The first two are needs-human triggers in Step 7.2a, via
+`LIVE_STATUS` and the escalation trigger; superseded chains are routine and are not):
+- `VER_N` or `RE_VER_N` stays `BLOCKED`: mark it completed with "retired: BLOCKED, not PASS"
+  (Step 5b.5.5), and set `LIVE_VERIFY_RUNS(N) = false`, so no further `RE_VER_N` is created for that phase.
+- The user chooses "Accept with issues" or "Skip phase" (Step 5e.5), or approves proceeding past an
+  unresolvable BLOCKED review: mark every open task of the phase's current chain completed with
+  "retired: user accepted/skipped, not PASS". Retire downstream tasks first, `IMPL_(N+1)`'s blocker last.
+- Superseded chains in Step 5e.2 ("superseded by the installed re-review chain").
 
 Record every task ID in `PIPELINE_STATE` — Step 5.0c passes each agent its own task ID, and Step 7.3
 needs the full list to clean up.
@@ -93,8 +135,8 @@ never search `TaskList` for work (see Step 5b).
 
 ### Step 5.0c: Task Lifecycle Contract
 
-Every Phase 5 agent prompt must include its exact task ID (`IMPL_N`, `SEC_N`, `LEG_N`,
-`DOM_N_{domain}`, `ACC_N`, or a re-review task). Each agent must:
+Every Phase 5 agent prompt must include its exact task ID (`IMPL_N`, `VER_N`, `SEC_N`, `LEG_N`,
+`DOM_N_{domain}`, `UXV_N`, `LEG_HANDOFF_N`, `ACC_N`, or a re-review task). Each agent must:
 
 1. Call `TaskGet` for that ID and confirm it is unblocked.
 2. Claim only that task with `TaskUpdate(owner=<agent name>, status="in_progress")`.
@@ -209,3 +251,5 @@ passed reviewers' reports or other phases.
    After completing, STOP. Do NOT search TaskList for more tasks.
    ```
 
+After the implementer completes, go to Step 5b.5 (Live Verification, `references/11-live-verification.md`)
+when `VER_N` exists, otherwise straight to the parallel review round (Step 5c, `references/06-review-gates.md`).

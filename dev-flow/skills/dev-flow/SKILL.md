@@ -30,13 +30,15 @@ from the summary below, or from a partial read.** Re-read the reference when you
 | 2.5 Brainstorming Gate + 3. Planning (Steps 3.1-3.5d: architect, consult, questions, plan, security + domain plan review) | Non-trivial tasks / planning | `references/03-brainstorming-and-planning.md` |
 | 4. Design System Phase (Steps 4.1-4.5) | Only when a UI/design system is involved | `references/04-design-system-phase.md` |
 | 5. Implementation: team, task graph, lifecycle contract, Steps 5a-5b | Per phase, autonomous | `references/05-implementation-tasks.md` |
-| 5. Review gates: Steps 5c (security), 5c.4 (domain), 5c.5 (legal), 5d (acceptance) | After each implementation | `references/06-review-gates.md` |
+| 5b.5 Live Verification (bug fix, `Live verify: Yes`, final phase of a >=2-phase plan, or user asked; consent before 5.0b) | After implementer, before reviews | `references/11-live-verification.md` |
+| 5. Review gates: Step 5c.0 parallel round (5c security, 5c.4 domain, 5c.5/5c.6 legal, 5c.7 UX visual, 5c.8 exit), then 5d acceptance (tests + gates last) | After implementation / live verification | `references/06-review-gates.md` |
 | 5. Feedback loop + escalation: Step 5e | Any gate returns FAIL or BLOCKED | `references/07-feedback-loop.md` |
 | 5.5 Documentation, 6. PM Oversight, 7. Completion (final report, next steps, shutdown) | After all phases complete | `references/08-docs-pm-completion.md` |
+| 3.5e Two-shot plan review (Codex, Fable fallback) | Plan with >=2 phases, ADR/arch/id/sync change | `references/12-two-shot-review.md` |
 | Key Patterns + Error Handling | Read at pipeline start and on any failure/denial/timeout/conflict | `references/09-key-patterns-and-errors.md` |
 | Agent Dispatch Reference, Pipeline Flow Diagram, Resumability | Before dispatching any agent; when resuming | `references/10-agent-dispatch-and-flow.md` |
 
-Pipeline order: 1 -> 2 -> 2.5 -> 3 -> (4) -> 5 (per phase: 5.0/5.0b/5.0c, 5a, 5b, 5c, 5c.4, 5c.5, 5d, 5e) -> 5.5 -> 6 -> 7.
+Pipeline order: 1 -> 2 -> 2.5 -> 3 (-> 3.5e) -> (4) -> 5 (per phase: 5.0/5.0b/5.0c, 5a, 5b, [5b.5 live], 5c.0 parallel review round, 5d tests+gates, 5e) -> 5.5 -> 6 -> 7 (7.2a auto-integrate).
 
 ## Global Invariants (apply in ALL phases)
 
@@ -48,9 +50,10 @@ Pipeline order: 1 -> 2 -> 2.5 -> 3 -> (4) -> 5 (per phase: 5.0/5.0b/5.0c, 5a, 5b
    recent artifact (plan or code) received an explicit `PASS`. Never present an internal review as the plan.
 3. **Never claim a pass you did not receive.** Verdicts are exactly `PASS`, `FAIL`, or `BLOCKED`.
    Missing, ambiguous, or unverifiable evidence is `BLOCKED`, never `PASS`. A non-zero exit code stays
-   `FAIL`. Only `PASS` completes a review gate.
+   `FAIL`. Only `PASS` completes a review gate, except the orchestrator retirements listed in Step 5.0b
+   (BLOCKED `VER_N`/`RE_VER_N` and user accept/skip are needs-human; superseded chains in Step 5e are routine).
 4. **Task lifecycle contract (Step 5.0c, summary).** All Phase 5 work is tracked as tasks with exact IDs
-   (`IMPL_N`, `SEC_N`, `LEG_N`, `DOM_N_{domain}`, `ACC_N`, re-review `RE_*_N`). Each agent calls `TaskGet`,
+   (`IMPL_N`, `VER_N`, `SEC_N`, `LEG_N`, `DOM_N_{domain}`, `UXV_N`, `ACC_N`, re-review `RE_*_N`). Each agent calls `TaskGet`,
    claims only its own task via `TaskUpdate`, writes its artifact, and reports to `main` via `SendMessage`.
    Reviewers mark a gate completed only on PASS; FAIL/BLOCKED stays in progress; only the orchestrator
    retires a failed gate after Step 5e installs the replacement chain. All tasks and dependencies are
@@ -59,7 +62,7 @@ Pipeline order: 1 -> 2 -> 2.5 -> 3 -> (4) -> 5 (per phase: 5.0/5.0b/5.0c, 5a, 5b
 5. **Permission and approval rules.** Run the Step 1.4 permission warmup once per session. If a tool is
    denied, note the limitation and proceed where possible (see Error Handling). Pause for explicit user
    approval exactly where the phase files require it (planning questions, plan approval, design system
-   approval, final next-steps); otherwise run autonomously. Never silently skip a gate or approval.
+   approval, final next-steps unless Step 7.2a auto-integrates); otherwise run autonomously. Never silently skip a gate or approval.
 6. **Escalate, do not loop forever.** Iteration limits (plan review rounds, review fix iterations) are
    defined in the phase files; on exhaustion stop and escalate to the user with both viewpoints.
 7. **Plugin and runtime paths.** Agent prompt templates live in `prompts/`; per-project config lives in `.claude/dev-flow/`; session artifacts live
@@ -73,3 +76,7 @@ Pipeline order: 1 -> 2 -> 2.5 -> 3 -> (4) -> 5 (per phase: 5.0/5.0b/5.0c, 5a, 5b
 9. **Context contract (MUST).** Every dispatch follows the table in `references/10-agent-dispatch-and-flow.md`
    "Context Contract": minimum context per agent, filtered mechanically (globs/ranges/paths), never LLM-summarized,
    references (git SHA range, session-dir paths) over pasted code. Reviewers never get the implementer's report or claims; PM gets evidence, not statuses.
+10. **Verify output, then review, then test.** Live verification (when it applies) proves the change works on
+    the LOCAL stack before reviewers run; reviewers run in parallel; tests and gates run last. Live
+    verification never targets non-local hosts, never runs destructive stack/DB commands, reads the DB
+    with SELECT only, and never replaces tests.

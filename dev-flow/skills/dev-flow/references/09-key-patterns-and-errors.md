@@ -135,6 +135,8 @@ PIPELINE_STATE = {
     1: { name: "implementer-1", status: "free" | "busy", phase: number | null },
     2: { name: "implementer-2", status: "free" | "busy", phase: number | null },
   },
+  live_verify_consent: granted | refused | not_asked,
+  two_shot: codex | fable | skipped(<reason>) | n/a,
   phases: [
     {
       id: number,
@@ -145,6 +147,13 @@ PIPELINE_STATE = {
       security_status: blocked | unblocked | in_progress | pass | fail,
       legal_status: blocked | unblocked | in_progress | pass | fail | skipped,
       acceptance_status: blocked | unblocked | in_progress | pass | fail,
+      live_verify_wanted: bool,
+      live_verify_runs: bool,
+      live_status: PASS | FAIL | SKIPPED(<reason>) | BLOCKED(<reason>) | n/a,
+      uxv_status: n/a | pass | fail | pass_visual_not_verified,
+      domain_status: { <domain>: pass | fail | in_progress },
+      held_legal_handoffs: [string],
+      retirements: [string],   # task id + reason for every orchestrator retirement
       iteration_count: number,
       commits: [string],       # Commit hashes
       warnings: [string],

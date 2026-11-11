@@ -16,6 +16,7 @@ dev-flow is a Claude Code plugin that manages the entire software development li
                     │     PHASE 1: PLANNING        │
                     │  Architect ←→ Security Review │
                     │  + Legal Plan Review          │
+                    │  + Two-shot (Codex / Fable)   │
                     └──────────────┬───────────────┘
                                    │
                     ┌──────────────▼──────────────┐
@@ -27,15 +28,16 @@ dev-flow is a Claude Code plugin that manages the entire software development li
               ┌────────────────────▼────────────────────┐
               │       PHASE 3: IMPLEMENTATION LOOP       │
               │                                          │
-              │  ┌──────────┐  ┌──────────┐  ┌────────┐ │
-              │  │Implementer│→│ Security │→│  Legal  │ │
-              │  │   (TDD)   │ │ Reviewer │ │Reviewer │ │
-              │  └──────────┘  └──────────┘  └────┬───┘ │
-              │                                    │     │
-              │  ┌──────────┐  ┌──────────────┐    │     │
-              │  │Acceptance│←─│ Feedback Loop │←───┘     │
-              │  │ Reviewer │  │ (max 3 iter.) │          │
-              │  └──────────┘  └──────────────┘          │
+              │  Implementer (TDD)                       │
+              │      │                                   │
+              │  Live verification (conditional, LOCAL)  │
+              │      │   FAIL -> fix, no review yet      │
+              │  Parallel review round:                  │
+              │   security | domain | legal | UX visual  │
+              │      │   any FAIL -> one merged fix      │
+              │  Acceptance: tests + gates LAST          │
+              │   (targeted -> fast -> slow on final)    │
+              │  Feedback loop max 2, then escalate      │
               └────────────────────┬────────────────────┘
                                    │
                     ┌──────────────▼──────────────┐
@@ -51,6 +53,30 @@ dev-flow is a Claude Code plugin that manages the entire software development li
                     │  legal, acceptance summary    │
                     └─────────────────────────────┘
 ```
+
+## Verify, Review, Test (1.10.0)
+
+- **Live verification** (`references/11-live-verification.md`) runs after the implementer when the
+  phase is a bug fix, the architect marked `Live verify: Yes`, it is the final phase of a plan with
+  2 or more phases, or the user asked. It drives the LOCAL stack: Playwright, the iOS simulator, HTTP or CLI. It
+  checks every acceptance criterion by its output and the exact DB delta. Consent is asked once
+  per session. It never targets non-local hosts, never runs destructive stack commands, and reads
+  the DB with SELECT only. Configure it with `live_verify:` in `config.yaml`. Without config it
+  is skipped and the skip is reported.
+- **Parallel review round**: security, domain, legal and UX visual reviewers start at once. One
+  fix iteration carries all findings. The UX visual reviewer checks the screenshots and computed
+  styles against design tokens.
+- **Tests and gates last**: acceptance runs targeted tests first, then the fast suite, then slow
+  checks on the final phase.
+- **Two-shot plan review** (`references/12-two-shot-review.md`): a Codex blind pass and a Codex
+  review pass, with Fable when Codex is unavailable.
+- **Auto-integration** (Step 7.2a): with `integration.auto: true`, a fully green pipeline is
+  integrated without asking, unless a needs-human trigger fires. Triggers include billing or
+  infra domains, configured paths such as migrations or auth, legal findings, escalations,
+  warnings, and skipped or BLOCKED live verification.
+- **Independence**: verifiers and reviewers get the git range, the changed files and the criteria.
+  They never get the implementer's account of what it fixed. PM gets the evidence and re-runs
+  part of it.
 
 ## Agents
 
@@ -245,7 +271,7 @@ dev-flow integrates with the [superpowers](https://github.com/obra/superpowers) 
 ```
 dev-flow/
 ├── .claude-plugin/
-│   └── plugin.json                 # Plugin manifest (v1.9.0)
+│   └── plugin.json                 # Plugin manifest (v1.10.0)
 ├── agents/                         # 12 specialized agent definitions
 │   ├── architect.md
 │   ├── ux-designer.md
@@ -316,7 +342,7 @@ problem." When a problem recurs, the PM agent promotes it from a solutions entry
 - **TDD is non-negotiable.** The implementer follows strict RED-GREEN-REFACTOR. Tests come first.
 - **Security is built-in, not bolted on.** Every implementation phase includes a security review pass with stack-specific checks.
 - **Legal compliance is configurable.** Enable it per jurisdiction/sector, acknowledge findings with documented overrides, or disable it entirely.
-- **Feedback loops have bounded retries.** Failed reviews trigger implementer fixes with a maximum of 3 iterations to prevent infinite loops.
+- **Feedback loops have bounded retries.** Failed reviews trigger implementer fixes with a maximum of 2 iterations to prevent infinite loops.
 - **Phase 3 runs as a parallel team.** Implementation is carried out by named background agents coordinating through the session's shared task list, with `blockedBy` dependency enforcement -- not sequential subagents.
 
 ## License

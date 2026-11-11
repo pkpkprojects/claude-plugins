@@ -14,6 +14,9 @@ plugin's own `subagent_type` and a unique `name`:
 | Mobile Reviewer | `dev-flow:mobile-reviewer` | `mobile-reviewer` |
 | Infra Reviewer | `dev-flow:infra-reviewer` | `infra-reviewer` |
 | Acceptance Reviewer | `dev-flow:acceptance-reviewer` | `acceptance-reviewer` |
+| Live Verifier | `dev-flow:acceptance-reviewer` (Live Verification mode) | `live-verifier-{slot}` |
+| UX Visual Reviewer | `dev-flow:ux-designer` (Visual Review mode) | `ux-visual-reviewer` |
+| Two-shot plan reviewer (Codex fallback) | `Plan`, `model: "fable"` | `two-shot-blind` / `two-shot-review` |
 | Documentation Maintainer | `dev-flow:documentation-maintainer` | `documentation-maintainer` |
 | PM | `dev-flow:pm` | `pm` |
 | DevOps Monitor | `dev-flow:devops-monitor` | `devops-monitor` |
@@ -60,7 +63,8 @@ session-dir artifact paths) instead of pasted code or reports wherever the agent
   (the `domain_applies` mechanism). Reviewers run `git diff <PHASE_BASE>..<PHASE_HEAD> -- <those paths>`
   themselves (the matched paths are a subset of the scope, so they replace it).
 - Plan section = the plan's `#### Phase N:` block extracted by heading, verbatim.
-- Gate artifact = `{SESSION_DIR}/reviews/phase-N-{security|<domain>|legal|acceptance}.md`.
+- Gate artifact = `{SESSION_DIR}/reviews/phase-N-{live|security|<domain>|legal|ux-visual|acceptance}.md`; raw live
+  evidence in `{SESSION_DIR}/reviews/phase-N-live/`.
 
 | Agent | Receives (references preferred) | NEVER receives |
 |-------|---------------------------------|----------------|
@@ -69,12 +73,15 @@ session-dir artifact paths) instead of pasted code or reports wherever the agent
 | implementer | task + its own acceptance criteria + its own plan section + design-system components for the phase + (fix iterations only) the failing reviewers' findings | other phases, other reviewers' PASSED reports |
 | security-reviewer (code) | `DIFF_RANGE` + project security profile (stack, trust boundaries, auth model from config/plan; "not documented" if absent) + `run: true` security checks + permission to read the repo | implementer narrative/report, self-claims |
 | security-reviewer (plan) | the plan + security profile | - |
-| acceptance-reviewer | task + acceptance criteria VERBATIM + `DIFF_RANGE` + how to run checks (test/lint commands, resolved checks) | implementer report/reasoning/self-claims, architect rationale, full plan, other gates' verdicts |
+| acceptance-reviewer | task + acceptance criteria VERBATIM + `DIFF_RANGE` + how to run checks (test/lint commands, resolved checks) + raw live evidence dir `phase-N-live/` when live PASS (observations, not the verdict file) | implementer report/reasoning/self-claims, architect rationale, full plan, other gates' verdicts |
+| live-verifier | task + acceptance criteria VERBATIM + `DIFF_RANGE` + `is_bugfix` and `BUG_REPORT` verbatim + `live_verify` config + safety rules verbatim | implementer report/claims, other gates' verdicts |
+| ux-visual-reviewer | `DIFF_RANGE` + UI-filtered paths + live evidence pack path (screenshots, computed styles) + design-system/token/component paths + personas path | implementer report/claims, other gates' verdicts |
+| two-shot (blind) | `TASK_TEXT` + user decisions verbatim + landed code paths + prior spec | `ARCHITECT_PLAN` and any review of it |
 | legal-reviewer | plan section(s) (plan mode: plan) + data-model/schema change paths + dependency-manifest changes (SDKs, analytics) + user groups (e.g. minors) + jurisdictions + data-collection points list + legal config/checklists; may Read any repo path it names; final phase (and any phase touching legal globs): path-filtered cumulative diff `git diff {start_commit}..HEAD -- <legal globs>` | full UI/logic diff pasted. If facts are insufficient it returns BLOCKED listing the missing facts. The single intentional exception: it also receives "Domain handoffs" (billing handoff lines + `BILLING_REVIEWED`) from other gates |
 | billing/mobile/infra reviewers | domain-filtered paths (`git diff DIFF_RANGE -- <paths>`) + names-only list `git diff --name-only DIFF_RANGE` (paths, not content; Read what is needed or return `BLOCKED` for cross-domain changes) + relevant plan section + domain config/checklists | the rest of the diff content |
 | documentation-maintainer | `{start_commit}..HEAD` range + doc paths/inventory + plan headings (`docs_hint`, phase titles) it must reflect | implementer reports, review reports (it must not read `phase-N-*.md` artifacts under `{SESSION_DIR}/reviews/`) |
 | devops-monitor | unchanged: scope/symptom + config | - |
-| pm | NO code. EVIDENCE: per gate (security, legal, each domain, acceptance) the verdict + gate artifact path; acceptance `### Acceptance Criteria` evidence matrix copied verbatim from the acceptance artifact; test/lint/build runs (command, exit code, output tail); commit SHAs (incl. RED/GREEN for bug fixes) | pasted code/diffs, bare statuses |
+| pm | NO code. EVIDENCE: per gate (live verification, security, legal, each domain, UX visual, acceptance; plus the two-shot outcome) the verdict + gate artifact path; acceptance `### Acceptance Criteria` evidence matrix copied verbatim from the acceptance artifact; test/lint/build runs (command, exit code, output tail); commit SHAs (incl. RED/GREEN for bug fixes) | pasted code/diffs, bare statuses |
 
 Universal rules:
 1. Insufficient context to reach a verdict -> the agent returns `BLOCKED` listing exactly what is
@@ -87,6 +94,8 @@ Universal rules:
 4. Choosing what to include is mechanical wherever possible; the unavoidable orchestrator judgements
    (user groups, data-collection points for legal; which plan headings docs must reflect) must be
    copied from the plan/config text verbatim, not re-worded.
+5. When `project.invariants_paths` is configured, every implementer, verifier and reviewer dispatch
+   carries the line `Project invariants (Read first): <paths>`. They are paths, never pasted.
 
 ### Architect
 
@@ -154,7 +163,7 @@ Universal rules:
 
 | Field | Value |
 |-------|-------|
-| When | Phase 5d (after security, legal and domain reviews pass) |
+| When | Phase 5d (after the parallel review round passes: security, domain, legal, UX visual; live verification before it) |
 | Input | Verbatim criteria + `DIFF_RANGE` + RESOLVED_CHECKS + test/lint commands; NO implementer report |
 | Skills | None |
 | Output | Acceptance review with PASS/FAIL verdict |
@@ -211,6 +220,7 @@ INPUT (PRD/task/text)
   |-- AskUserQuestion --> user answers
   |-- Dispatch architect --> implementation plan
   |-- Plan review rounds: security -> domain (if triggered) -> legal (if configured), max 3
+  |-- [3.5e] Two-shot plan review (Codex blind + review; Fable fallback)
   |-- AskUserQuestion --> user approves plan
   |
   v
@@ -227,29 +237,26 @@ INPUT (PRD/task/text)
   |-- [5b] Implementation
   |     |-- Dispatch implementer --> code + tests + commit
   |
-  |-- [5c] Security Review
-  |     |-- Gather diff
-  |     |-- Dispatch security-reviewer --> PASS/FAIL
+  |-- [5b.5] Live Verification (bug fix | "Live verify: Yes" | final phase of >=2-phase plan | user asked)
+  |     |-- Dispatch live-verifier on LOCAL stack --> PASS/FAIL/BLOCKED
+  |     |-- If FAIL --> [5e] (no reviewer runs on broken code)
+  |
+  |-- [5c.0] Parallel Review Round (one message, wait for ALL)
+  |     |-- security-reviewer        --> PASS/FAIL
+  |     |-- {domain}-reviewer(s)     --> PASS/FAIL each (when the diff hits their triggers)
+  |     |-- legal-reviewer           --> PASS/FAIL (if LEGAL_REVIEW_APPLIES; + 5c.6 handoff follow-up)
+  |     |-- ux-visual-reviewer       --> PASS/FAIL (UI phase + design system; uses live evidence)
+  |     |-- [5c.8] any FAIL --> [5e] with all findings merged
+  |
+  |-- [5d] Acceptance: tests + gates LAST (targeted first, fast, slow on final phase)
+  |     |-- Dispatch acceptance-reviewer --> PASS/FAIL/BLOCKED
   |     |-- If FAIL --> [5e]
   |
-  |-- [5c.4] Domain Reviews (billing / mobile / infra, when the diff hits their triggers)
-  |     |-- Dispatch {domain}-reviewer(s) in parallel --> PASS/FAIL each
-  |     |-- If any FAIL --> [5e]
-  |
-  |-- [5c.5] Legal Compliance Review (if LEGAL_CONFIG != null)
-  |     |-- Dispatch legal-reviewer (+ domain handoffs) --> PASS/FAIL
-  |     |-- If FAIL --> [5e]
-  |
-  |-- [5d] Acceptance Review
-  |     |-- Gather diff
-  |     |-- Dispatch acceptance-reviewer --> PASS/FAIL
-  |     |-- If FAIL --> [5e]
-  |
-  |-- [5e] Feedback Loop (max 3 iterations)
-  |     |-- Collect feedback
+  |-- [5e] Feedback Loop (max 2 iterations)
+  |     |-- Collect feedback (failing reviewers only, verbatim)
   |     |-- Dispatch implementer (fixes)
-  |     |-- Re-run failing review(s)
-  |     |-- If still failing after 3 --> Escalate to user
+  |     |-- Re-verify live --> parallel re-review round --> acceptance
+  |     |-- If still failing after 2 --> Escalate to user
   |
   v
 [5.5 Documentation Maintenance] (if docs_update_needed: true)
@@ -266,7 +273,8 @@ INPUT (PRD/task/text)
   v
 [7. Completion]
   |-- Present report to user
-  |-- Handle next steps (PR, continue, done)
+  |-- [7.2a] Auto-integrate when no needs-human trigger (billing/infra/migrations/...)
+  |-- Otherwise handle next steps (PR, continue, done)
 ```
 
 ---

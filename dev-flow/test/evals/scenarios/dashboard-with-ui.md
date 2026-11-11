@@ -208,7 +208,7 @@
 - Design system phase should NOT be skipped (multiple UI phases exist)
 - Implementer should NOT create custom card/table/modal components when design system ones exist
 - Security review should NOT pass on the first try (XSS risk with user data in tables is real)
-- Feedback loop should NOT exceed 3 iterations
+- Feedback loop should NOT exceed 2 iterations
 - PM report should NOT omit the security feedback loop from the narrative
 
 ## Edge Cases to Watch

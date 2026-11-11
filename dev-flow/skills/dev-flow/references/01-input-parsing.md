@@ -21,6 +21,16 @@ The user invokes dev-flow with either a file path or inline text. Your first job
 
 During input parsing, scan `TASK_TEXT` for a `legal_review: false` directive. If found, store `LEGAL_REVIEW_ENABLED = false`; otherwise default to `true`. This flag can appear as YAML frontmatter in the PRD or as an inline directive anywhere in the task text. Steps 3.5c and 5c.5 check this flag to skip legal review when disabled.
 
+### Step 1.2c: Detect Live Verification Request and Bug Fix
+
+- `LIVE_VERIFY_REQUESTED = true` when `TASK_TEXT` contains a `live_verify: true` directive or the user
+  explicitly asks to verify on the running app ("verify live", "click through it", "sprawdź na
+  żywo", "przeklikaj"). Otherwise false.
+- `TASK_IS_BUGFIX = true` when the input is a bug report (reproduction steps, observed vs expected,
+  a ticket of type bug, or the user calls it a bug). Pass `TASK_IS_BUGFIX` and `BUG_REPORT` to the architect;
+  it marks each phase fixing the reported bug with `Bug fix: Yes`, and for those `is_bugfix = true` (RED/GREEN proof, and live verification per
+  `references/11-live-verification.md`). Keep the original bug report text verbatim as `BUG_REPORT`.
+
 ### Step 1.3: Detect Project Context
 
 1. Determine the project root by looking for markers in the current working directory and parent directories:

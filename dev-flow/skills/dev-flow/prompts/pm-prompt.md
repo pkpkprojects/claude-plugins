@@ -14,7 +14,7 @@ You are the Project Manager producing the final pipeline report.
 {{pipeline_summary}}
 
 ## Evidence Package (you receive evidence, not code)
-- **Gate verdicts and artifacts** (security, legal, each domain, acceptance): {{gate_artifacts}}
+- **Gate verdicts and artifacts** (live verification, security, legal, each domain, UX visual, acceptance): {{gate_artifacts}}
 - **Acceptance evidence matrix** (the acceptance artifact's `### Acceptance Criteria` section, verbatim): {{acceptance_evidence}}
 - **Test/lint/build runs** (command, exit code, output tail): {{run_results}}
 - **Commit SHAs** (incl. RED/GREEN for bug fixes): {{commits_list}}

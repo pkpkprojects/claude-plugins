@@ -129,7 +129,7 @@ name: "pm"
 
 2. **Evidence package** (the PM gets EVIDENCE, not just statuses, and NO code/diffs). Build it from
    session artifacts, copying verbatim; the Step 6.1 summary table is context only:
-   - For every gate (security, legal, each domain, acceptance) of every phase: verdict + the path of
+   - For every gate (live verification, security, legal, each domain, UX visual, acceptance; plus the two-shot outcome) of every phase: verdict + the path of
      the gate artifact (`{SESSION_DIR}/reviews/phase-N-*.md`).
    - For acceptance: the `### Acceptance Criteria` section (the evidence matrix: criterion, verdict,
      command, exit code, output tail, file:line) copied VERBATIM from the acceptance artifact; never
@@ -159,7 +159,7 @@ name: "pm"
       - Scan for obvious security issues (hardcoded secrets, debug code, TODO/FIXME related to security)
    4. Verify all acceptance criteria from all PASSED phases are met.
    5. Include documentation status from Phase 5.5 in the report.
-   6. EVIDENCE RULE: for every gate (security, legal, domain, acceptance) require the verdict AND a
+   6. EVIDENCE RULE: for every gate (live verification, security, legal, domain, UX visual, acceptance) require the verdict AND a
       readable gate artifact path; for acceptance require the per-criterion evidence matrix; for test,
       lint and build require command, exit code and output tail; require commit SHAs (RED/GREEN for
       bug fixes). Missing or unverifiable evidence is BLOCKED, never PASS. Spot-check at least one
@@ -230,6 +230,10 @@ Parse the PM's report:
 
 ### Step 7.0: Preserve Valuable Reports
 
+Run this step AFTER Step 7.2a. When 7.2a auto-integrated, do not ask: keep the reports in the session
+dir and list their paths in the final report (legal reports are copied to `docs/` only when a human
+is already being asked).
+
 For each report in `{SESSION_DIR}/reports/` (legal review, PM report, etc.):
 
 1. The orchestrator evaluates if the report has lasting value (legal compliance reports always qualify; PM reports qualify if they contain accepted risks or recommendations).
@@ -252,10 +256,52 @@ Display the PM's final report to the user. Include:
 - Any warnings or known issues
 - Legal compliance report path (if legal review was enabled)
 - Domain review verdicts per phase, with report paths
+- Paths of the reports in `{SESSION_DIR}/reports/`. When auto-integration skips Step 7.0, nothing is
+  copied to `docs/`, so these paths are the only pointer to the reports.
+- Live verification status per WANTED phase (`LIVE_STATUS`: PASS / SKIPPED reason / BLOCKED reason)
+  and the two-shot outcome (engine or skipped)
 - **Open legal handoffs and unresolved policy decisions**, as their own list — every "Handoff to
   legal-reviewer" line no legal review covered, and every "Decisions needed" row still unanswered
 
 ### Step 7.2: Determine Next Steps
+
+**Step 7.2a: Auto-integration check (before asking anything)**
+
+Compute `NEEDS_HUMAN`. It is true when ANY of these holds (all mechanical, no judgement):
+- `integration.auto` is not true;
+- the PM status is not `PASS` (warnings, FAIL, or any BLOCKED anywhere);
+- any phase was escalated or accepted with known issues (Step 5e.5), or a gate was skipped;
+- any phase has `LIVE_VERIFY_WANTED` true and `LIVE_STATUS` other than `PASS`: SKIPPED (not configured
+  or consent refused) or BLOCKED;
+- the UX visual review reported "visual not verified" (no live evidence) for a UI phase AND no later
+  phase's live verification captured an evidence pack. The final-phase verifier of a multi-phase plan
+  computes `ui_touched` and its evidence pack over `{start_commit}..HEAD`, so it covers earlier
+  phases' screens;
+- `TWO_SHOT_APPLIES` was true and the two-shot review did not run (no engine);
+- a domain in `integration.needs_human_domains` applied to any phase (default: billing, infra). Evaluate
+  the domain's `triggers` against the diff even when that domain review is disabled. When the domain
+  has no config at all, use the built-in default triggers (billing: `**/billing/**`, `**/*payment*`,
+  `**/*subscription*`, `**/*invoice*`, `**/*stripe*`, `**/*checkout*`; infra: `**/Dockerfile*`,
+  `**/docker-compose*`, `**/*.nomad*`, `**/*.hcl`, `.github/workflows/**`, `**/migrations/**`,
+  `**/terraform/**`, `**/ansible/**`, `**/k8s/**`, `**/helm/**`);
+- `git diff --name-only {start_commit}..HEAD` matches any `integration.needs_human_paths` glob;
+- legal review reported any NON-COMPLIANT or NEEDS REVIEW finding, open legal handoffs, or
+  unanswered "Decisions needed".
+
+If `NEEDS_HUMAN` is false, integrate WITHOUT asking, per `integration.method`:
+- `commit`: commits stay on the current branch. Nothing else to do.
+- `merge-to-main`: when on a feature branch or worktree, `git merge --ff-only` it into main. If the
+  fast-forward fails, set `NEEDS_HUMAN`. Never rebase or merge automatically: that would integrate
+  commits that differ from the reviewed and tested ones.
+- `pr`: push the FEATURE branch (never main) and open the PR via `superpowers:finishing-a-development-branch`.
+  This push is part of `pr` and is not governed by `integration.push`. On the current default branch, set
+  `NEEDS_HUMAN` instead.
+
+Push only when `integration.push: true`. Pushing to main can trigger a CD deploy. Then report:
+"Integrated automatically (<method>; pushed: yes/no). Reason no human needed: all gates PASS, no
+needs-human trigger." Skip the PASS menu below and go to Step 7.3.
+
+If `NEEDS_HUMAN` is true, state which trigger(s) fired, in one line each, then run Step 7.0, then the menu below.
 
 Based on the PM report status:
 

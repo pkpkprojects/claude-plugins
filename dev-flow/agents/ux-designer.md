@@ -97,10 +97,7 @@ In this mode:
 2. **Create only the components needed** for the current task
 3. **Update `design-system/index.html`** to include the new components
 4. **Commit new components**: `git add design-system/ && git commit -m "feat(design-system): add [component names]"`
-5. **Review the implementer's work** after implementation:
-   - Verify they used design-system components, not custom inline styles or one-off components
-   - Verify consistent patterns (same notification style everywhere, same form validation approach)
-   - If personas exist, verify UX copy matches the target persona's tone
+5. **Review** (task `UXV_N`, parallel review round): Read `agent-references/ux-designer/visual-review-mode.md` first; judge rendered output vs tokens, components, personas.
 
 ## Design Principles
 

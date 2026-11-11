@@ -142,6 +142,8 @@ Break the work into **bite-sized, independent phases** that each fit within a si
 - **Dependencies:** None / Phase N
 - **Parallel eligible:** Yes/No
 - **Complexity:** S / M / L
+- **Bug fix:** Yes/No — Yes only for a phase that fixes the reported bug (input was a bug report)
+- **Live verify:** Yes/No — Yes for a new user-facing flow, a new/changed mutating endpoint, or a cross-module change
 - **Acceptance criteria:**
   - [ ] [Specific, testable criterion]
   - [ ] [Specific, testable criterion]
