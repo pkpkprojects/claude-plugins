@@ -26,6 +26,8 @@ During input parsing, scan `TASK_TEXT` for a `legal_review: false` directive. If
 - `LIVE_VERIFY_REQUESTED = true` when `TASK_TEXT` contains a `live_verify: true` directive or the user
   explicitly asks to verify on the running app ("verify live", "click through it", "sprawdź na
   żywo", "przeklikaj"). Otherwise false.
+- `PUSH_REQUESTED = true` only when the user explicitly asks in this task to push or deploy ("push",
+  "wypchnij", "deploy"). Never infer it. Otherwise false.
 - `TASK_IS_BUGFIX = true` when the input is a bug report (reproduction steps, observed vs expected,
   a ticket of type bug, or the user calls it a bug). Pass `TASK_IS_BUGFIX` and `BUG_REPORT` to the architect;
   it marks each phase fixing the reported bug with `Bug fix: Yes`, and for those `is_bugfix = true` (RED/GREEN proof, and live verification per

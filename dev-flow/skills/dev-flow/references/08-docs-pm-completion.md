@@ -297,7 +297,8 @@ If `NEEDS_HUMAN` is false, integrate WITHOUT asking, per `integration.method`:
   This push is part of `pr` and is not governed by `integration.push`. On the current default branch, set
   `NEEDS_HUMAN` instead.
 
-Push only when `integration.push: true`. Pushing to main can trigger a CD deploy. Then report:
+Push only when `integration.push: true` OR `PUSH_REQUESTED` (the user explicitly asked in this task).
+Pushing to main can trigger a CD deploy. Without either, never push; say "not pushed" in the report. Then report:
 "Integrated automatically (<method>; pushed: yes/no). Reason no human needed: all gates PASS, no
 needs-human trigger." Skip the PASS menu below and go to Step 7.3.
 

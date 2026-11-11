@@ -59,9 +59,25 @@ live_verify.outbound_sinks names a local sink or test mode (e.g. mailpit, stripe
 otherwise mark those criteria BLOCKED.
 Never run any command in live_verify.forbidden_commands, nor `docker compose down -v`,
 `make compose-down`, or any volume/database drop or reset. Rebuild only with live_verify.start_command.
-Database access is READ ONLY: only SELECT, only through live_verify.db_read_command.
+Direct database access (SQL) is READ ONLY: only SELECT, only through live_verify.db_read_command.
+Writes happen only through the app's own flows (clicking, API calls, self_register) or the configured
+live_verify.seed_if_missing command.
 Use only the dev credentials referenced by live_verify.login ({user_env, password_env} env var
-names, or {credentials_doc: <path>}). Follow live_verify.notes for login quirks such as 2FA codes.
+names, or {credentials_doc: <path>}, e.g. a fixtures file holding a seeded LOCAL test account), OR,
+with {strategy: self_register}, create your own fresh account through the app's real signup flow
+using login.email_pattern. The pattern must start with `livecheck-` and use an `.test` or `.localhost`
+domain; refuse any other domain. self_register needs a local mail sink in outbound_sinks; without
+one, return BLOCKED.
+Seeded account missing? If live_verify.seed_if_missing is set, run its `check` (a SELECT through
+db_read_command). Run its `command` ONLY when the check returns zero rows. Never run it when the
+account exists, because seed commands may recreate or delete data. The command is subject to
+forbidden_commands, the local-only rule and the env-secret check. If it looks destructive beyond the
+seeded account, or non-local, return BLOCKED. Zero rows means psql reports `(0 rows)`; anything
+else, including an error, is not zero rows.
+Reading an outbound sink (e.g. Mailpit) through `docker compose exec` is allowed: the URL then
+resolves inside the stack (`localhost` in the container or the compose service name). Never call a
+non-local host from the host side.
+Follow live_verify.notes for login quirks such as 2FA codes.
 Never use real customer or production credentials. Never paste credential values into reports.
 Driver: playwright (headless), ios-simulator (via the ios-simulator-driver skill), http, or cli.
 ```

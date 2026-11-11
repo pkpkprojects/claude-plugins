@@ -252,6 +252,10 @@ pm_suggestions: []
 #   forbidden_commands: ["make compose-down", "docker compose down -v"]
 #   login: { user_env: "DEV_LOGIN_USER", password_env: "DEV_LOGIN_PASSWORD" }   # env var NAMES, never values
 #   # or: login: { credentials_doc: "CLAUDE.md" }   # doc that lists LOCAL dev credentials
+#   # or: login: { strategy: self_register, email_pattern: "livecheck-{timestamp}@example.test" }   # verifier signs up its own user via the app
+#   seed_if_missing:                  # optional: seed the test account only when it is absent
+#     check: "SELECT 1 FROM users WHERE email = 'test@example.test'"
+#     command: "docker compose run --rm app bin/seed-test-user"
 #   notes: "login quirks, e.g. read the 2FA code from MailHog"
 #   db_read_command: "docker compose exec -T -e PGOPTIONS='-c default_transaction_read_only=on' db psql -U app -d app -c"   # read-only session; prefer a read-only role
 #   ui_globs: ["frontend/**"]
@@ -276,6 +280,6 @@ pm_suggestions: []
 # integration:
 #   auto: true
 #   method: commit              # commit (leave commits on the current branch) | merge-to-main | pr
-#   push: false                 # true pushes after integrating (may trigger CD deploy)
+#   push: false                 # true pushes after integrating (may trigger CD deploy); otherwise push only when the user asks in the task
 #   needs_human_domains: [billing, infra]      # any of these domain reviews applied -> ask
 #   needs_human_paths: ["**/migrations/**", "**/billing/**", "**/*payment*", "**/*stripe*", "**/auth/**", "**/security*", ".github/workflows/**", "**/Dockerfile*", "**/docker-compose*", "**/terraform/**", "**/ansible/**", "**/*.nomad*"]   # replaces the built-in default list; keep these entries

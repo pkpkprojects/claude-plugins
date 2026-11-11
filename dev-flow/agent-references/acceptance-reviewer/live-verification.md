@@ -16,9 +16,14 @@ allowed only to find which screen, endpoint or command to exercise.
   mark those criteria `BLOCKED`.
 - Never run anything in `forbidden_commands`, nor `docker compose down -v`, `make compose-down`, or
   any volume/database drop or reset. Rebuild only with `start_command`.
-- DB is READ ONLY: only `SELECT` through `db_read_command`.
-- Dev credentials only, taken from the env vars or doc that `login` points to. Never write a
-  credential value into a report or screenshot name.
+- Direct DB access (SQL) is READ ONLY: only `SELECT` through `db_read_command`. Writes go through the
+  app's flows or `seed_if_missing.command` only.
+- Dev credentials only, taken from the env vars or doc that `login` points to. With
+  `login.strategy: self_register`, sign up a fresh `livecheck-…@*.test|*.localhost` account through the real
+  signup flow and confirm it via a local mail sink (no sink: `BLOCKED`). If the configured account is
+  missing and `seed_if_missing` is set: run `check`, then run `command` only on zero rows (psql prints `(0 rows)`). Never run
+  it when the account exists. Read sinks via `docker compose exec` only. Never write a credential
+  value into a report or screenshot name.
 - Use the configured `driver`: headless Playwright (`npx playwright` or the project's E2E setup) for
   `playwright`, the `ios-simulator-driver` skill for `ios-simulator`, `curl` for `http`, the
   command for `cli`. Never drive the user's real browser.
